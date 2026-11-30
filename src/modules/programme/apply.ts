@@ -16,10 +16,8 @@ export function applySchedule(programme: ConstructionProgramme): ConstructionPro
   const prepared = programme.activities.map((activity) => prepareDuration(activity, programme));
   const constrained = prepared.map((activity) => {
     let startConstraint = activity.startConstraint;
-    if (siteIso && siteDay) {
-      const imposed = parseIsoDate(startConstraint);
-      if (!imposed && activity.activityKey === "milestone-start") startConstraint = siteIso;
-      else if (imposed && imposed < siteDay) startConstraint = siteIso;
+    if (siteIso && !parseIsoDate(startConstraint) && activity.activityKey === "milestone-start") {
+      startConstraint = siteIso;
     }
     let es = siteIndex;
     if (startConstraint && start) {

@@ -181,6 +181,13 @@ describe("critical path", () => {
       activities: [{ ...task("A", 5, []), startConstraint: "2026-04-06", origin: "user" }],
     });
     expect(early.activities[0].plannedStart).toBe("2026-04-13");
+    expect(early.activities[0].startConstraint).toBe("2026-04-06");
+    const laterAccess = applySchedule({
+      ...early,
+      setup: { ...setup, accessDate: { ...setup.accessDate, value: "2026-04-20" } },
+    });
+    expect(laterAccess.activities[0].startConstraint).toBe("2026-04-06");
+    expect(laterAccess.activities[0].plannedStart).toBe("2026-04-20");
   });
 });
 
