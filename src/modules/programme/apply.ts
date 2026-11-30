@@ -10,17 +10,23 @@ export function applySchedule(programme: ConstructionProgramme): ConstructionPro
   const setup = normalizeSetup(programme.setup);
   programme = { ...programme, setup };
   const start = parseIsoDate(setup.commencementDate.value) ?? parseIsoDate(siteStartDate(setup));
+  const siteIso = siteStartDate(setup);
+  const siteDay = parseIsoDate(siteIso);
+  const siteIndex = start && siteDay ? workingDayIndex(start, siteDay, setup) : 0;
   const prepared = programme.activities.map((activity) => prepareDuration(activity, programme));
   const constrained = prepared.map((activity) => {
-    let row = activity;
-    if (row.activityKey === "milestone-start" && row.origin !== "user") {
-      const site = siteStartDate(setup);
-      if (site) row = { ...row, startConstraint: site };
+    let startConstraint = activity.startConstraint;
+    if (siteIso && siteDay) {
+      const imposed = parseIsoDate(startConstraint);
+      if (!imposed && activity.activityKey === "milestone-start") startConstraint = siteIso;
+      else if (imposed && imposed < siteDay) startConstraint = siteIso;
     }
-    if (!row.startConstraint || !start) return row;
-    const day = parseIsoDate(row.startConstraint);
-    if (!day) return row;
-    return { ...row, es: workingDayIndex(start, day, setup) };
+    let es = siteIndex;
+    if (startConstraint && start) {
+      const day = parseIsoDate(startConstraint);
+      if (day) es = Math.max(siteIndex, workingDayIndex(start, day, setup));
+    }
+    return { ...activity, startConstraint, es };
   });
   const timed = hasCycle(constrained) ? constrained.map(clearCpm) : runCpm(constrained);
   const dated = timed.map((activity) => assignDates(activity, start, { ...programme, setup }));

@@ -144,6 +144,44 @@ describe("critical path", () => {
     const lagged = applySchedule({ ...shell, activities: updateLink(fs.activities, "B", "A", { lagWorkingDays: 2 }) });
     expect(lagged.activities.find((r) => r.id === "B")?.plannedStart).toBe("2026-04-15");
   });
+
+  it("does not start work before possession", () => {
+    const setup = blankSetup({
+      commencementDate: { value: "2026-04-06", origin: "user", sourceLabel: null },
+      accessDate: { value: "2026-04-13", origin: "module-01", sourceLabel: null },
+      workingPattern: { value: "monday_friday", origin: "user", sourceLabel: null },
+      saturdays: { value: false, origin: "user", sourceLabel: null },
+    });
+    const shell = {
+      module: "programme" as const,
+      generatedAt: "",
+      projectId: "p",
+      revision: 1,
+      status: "draft" as const,
+      setup,
+      warnings: [],
+      criticalPath: [],
+      plannedCompletion: null,
+      contractCompletion: null,
+      methodology: [],
+      baselineOf: null,
+    };
+    const open = applySchedule({ ...shell, activities: [task("A", 5, []), task("B", 2, [])] });
+    expect(open.activities.find((r) => r.id === "A")?.plannedStart).toBe("2026-04-13");
+    expect(open.activities.find((r) => r.id === "B")?.plannedStart).toBe("2026-04-13");
+    const start = task("S", 0, []);
+    start.kind = "milestone";
+    start.activityKey = "milestone-start";
+    start.origin = "user";
+    start.startConstraint = null;
+    const pinned = applySchedule({ ...shell, activities: [start, task("A", 5, [])] });
+    expect(pinned.activities.find((r) => r.id === "S")?.plannedStart).toBe("2026-04-13");
+    const early = applySchedule({
+      ...shell,
+      activities: [{ ...task("A", 5, []), startConstraint: "2026-04-06", origin: "user" }],
+    });
+    expect(early.activities[0].plannedStart).toBe("2026-04-13");
+  });
 });
 
 describe("module 3 programme from modules 1 and 2", () => {

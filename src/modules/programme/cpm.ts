@@ -34,10 +34,7 @@ export function runCpm(activities: ProgrammeActivity[]): ProgrammeActivity[] {
   for (const id of order) {
     const raw = byId.get(id)!;
     const dur = duration(raw);
-    let es = 0;
-    if (raw.startConstraint) {
-      es = raw.es ?? 0;
-    }
+    let es = raw.es ?? 0;
     for (const link of incoming.get(id) ?? []) {
       const pred = nodes.get(link.predecessorId);
       if (!pred) continue;
