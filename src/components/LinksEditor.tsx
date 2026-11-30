@@ -21,9 +21,15 @@ export function LinksEditor({
   highlightSuccessorId?: string | null;
 }) {
   const options = activities.filter((a) => a.kind !== "summary" && a.id !== activity.id);
-  const unusedPreds = options.filter((a) => !activity.predecessors.some((p) => p.predecessorId === a.id));
   const successors = successorsOf(activity, activities);
-  const unusedSuccs = options.filter((a) => !successors.some((s) => s.activity.id === a.id));
+  const unusedPreds = options.filter((a) => (
+    !activity.predecessors.some((p) => p.predecessorId === a.id)
+    && addLink(activities, activity.id, a.id, "FS", 0) !== activities
+  ));
+  const unusedSuccs = options.filter((a) => (
+    !successors.some((s) => s.activity.id === a.id)
+    && addLink(activities, a.id, activity.id, "FS", 0) !== activities
+  ));
 
   if (compact) {
     return (
@@ -105,6 +111,14 @@ function PredRows({
 }) {
   return (
     <>
+      <AddLinkSelect
+        compact={compact}
+        label={compact ? "Add pred" : "Add predecessor"}
+        placeholder="Link from…"
+        groups={linkChoices(activity, unused, "from")}
+        hidden={activity.kind === "summary"}
+        onPick={(id) => onChange(addLink(activities, activity.id, id, "FS", 0))}
+      />
       {activity.predecessors.map((link) => {
         const pred = activities.find((a) => a.id === link.predecessorId);
         const highlighted = highlightPredecessorId === link.predecessorId;
@@ -140,23 +154,6 @@ function PredRows({
           </div>
         );
       })}
-      {activity.kind !== "summary" ? (
-        <label className={`block ${compact ? "text-[10px]" : "text-xs"}`}>
-          {compact ? "Add pred" : "Add predecessor"}
-          <select
-            className="field mt-1"
-            value=""
-            onChange={(e) => {
-              if (e.target.value) onChange(addLink(activities, activity.id, e.target.value, "FS", 0));
-            }}
-          >
-            <option value="">Link from…</option>
-            {unused.map((a) => (
-              <option key={a.id} value={a.id}>{a.activityId} {a.name}</option>
-            ))}
-          </select>
-        </label>
-      ) : null}
     </>
   );
 }
@@ -182,6 +179,14 @@ function SuccRows({
 }) {
   return (
     <>
+      <AddLinkSelect
+        compact={compact}
+        label={compact ? "Add succ" : "Add successor"}
+        placeholder="Link to…"
+        groups={linkChoices(activity, unused, "to")}
+        hidden={activity.kind === "summary"}
+        onPick={(id) => onChange(addLink(activities, id, activity.id, "FS", 0))}
+      />
       {successors.map((item) => {
         const choices = options.filter((a) => a.id === item.activity.id || unused.some((u) => u.id === a.id));
         return (
@@ -214,24 +219,80 @@ function SuccRows({
           </div>
         );
       })}
-      {activity.kind !== "summary" ? (
-        <label className={`block ${compact ? "text-[10px]" : "text-xs"}`}>
-          {compact ? "Add succ" : "Add successor"}
-          <select
-            className="field mt-1"
-            value=""
-            onChange={(e) => {
-              if (e.target.value) onChange(addLink(activities, e.target.value, activity.id, "FS", 0));
-            }}
-          >
-            <option value="">Link to…</option>
-            {unused.map((a) => (
+    </>
+  );
+}
+
+function linkChoices(
+  activity: ProgrammeActivity,
+  unused: ProgrammeActivity[],
+  direction: "from" | "to",
+): Array<{ label: string; items: ProgrammeActivity[] }> {
+  const pivot = activity.plannedStart || "";
+  const later: ProgrammeActivity[] = [];
+  const same: ProgrammeActivity[] = [];
+  const earlier: ProgrammeActivity[] = [];
+  for (const row of unused) {
+    const when = row.plannedStart || "";
+    if (!pivot || !when) later.push(row);
+    else if (when > pivot) later.push(row);
+    else if (when < pivot) earlier.push(row);
+    else same.push(row);
+  }
+  const byId = (a: ProgrammeActivity, b: ProgrammeActivity) => a.activityId.localeCompare(b.activityId, undefined, { numeric: true });
+  later.sort(byId);
+  same.sort(byId);
+  earlier.sort(byId);
+  if (direction === "to") {
+    return [
+      { label: "After this activity", items: later },
+      { label: "Same start date", items: same },
+      { label: "Earlier activities", items: earlier },
+    ].filter((group) => group.items.length);
+  }
+  return [
+    { label: "Before this activity", items: earlier },
+    { label: "Same start date", items: same },
+    { label: "Later activities", items: later },
+  ].filter((group) => group.items.length);
+}
+
+function AddLinkSelect({
+  compact,
+  label,
+  placeholder,
+  groups,
+  hidden,
+  onPick,
+}: {
+  compact: boolean;
+  label: string;
+  placeholder: string;
+  groups: Array<{ label: string; items: ProgrammeActivity[] }>;
+  hidden: boolean;
+  onPick: (id: string) => void;
+}) {
+  if (hidden) return null;
+  return (
+    <label className={`block ${compact ? "text-[10px]" : "text-xs"}`}>
+      {label}
+      <select
+        className="field mt-1"
+        value=""
+        onChange={(e) => {
+          if (e.target.value) onPick(e.target.value);
+        }}
+      >
+        <option value="">{placeholder}</option>
+        {groups.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.items.map((a) => (
               <option key={a.id} value={a.id}>{a.activityId} {a.name}</option>
             ))}
-          </select>
-        </label>
-      ) : null}
-    </>
+          </optgroup>
+        ))}
+      </select>
+    </label>
   );
 }
 

@@ -161,7 +161,7 @@ export function GanttChart({
         </p>
       </div>
       <p className="min-h-5 text-sm text-moss">{hint || "\u00a0"}</p>
-      <div className="max-h-56 min-h-56 overflow-auto border border-rule bg-paper/70 p-4">
+      <div className="max-h-72 min-h-72 overflow-auto border border-rule bg-paper/70 p-4">
         {selected && selected.kind !== "summary" ? (
           <>
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
