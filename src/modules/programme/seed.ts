@@ -56,7 +56,8 @@ export function seedSetup(input: {
   const pm = fact(tender, "project_manager");
   const contractor = fact(tender, "contractor");
   const site = fact(tender, "site");
-  const start = fact(tender, "starting_date") ?? fact(tender, "access_date");
+  const start = fact(tender, "starting_date");
+  const access = fact(tender, "access_date");
   const finish = fact(tender, "completion_date");
   const duration = fact(tender, "duration");
   const hoursFact = fact(tender, "working_hours");
@@ -73,7 +74,8 @@ export function seedSetup(input: {
   const workers = input.rates.reduce((n, r) => Math.max(n, r.workers || 0), 0) || null;
   const plant = [...new Set(input.rates.map((r) => r.plant).filter(Boolean))].join("; ");
 
-  const commencement = parseEnglishDate(start?.value ?? "") ?? "";
+  const commencement = parseEnglishDate(start?.value ?? "") ?? parseEnglishDate(access?.value ?? "") ?? "";
+  const accessDate = parseEnglishDate(access?.value ?? "") ?? "";
   const completion = parseEnglishDate(finish?.value ?? "") ?? "";
 
   return {
@@ -85,10 +87,15 @@ export function seedSetup(input: {
     contractNumber: field("", "user", null),
     contractType: field(family, family ? "module-01" : "user", contractLabel),
     contractDuration: field(duration?.value ?? "", duration ? "module-01" : "user", duration?.label ?? null),
-    commencementDate: field(commencement, commencement ? "module-01" : "user", start?.label ?? null),
+    commencementDate: field(commencement, commencement ? "module-01" : "user", start?.label ?? access?.label ?? null),
+    accessDate: field(accessDate, accessDate ? "module-01" : "user", access?.label ?? null),
     completionDate: field(completion, completion ? "module-01" : "user", finish?.label ?? null),
     workingPattern: field(hours.pattern ?? "monday_friday", hours.pattern ? "module-01" : "user", hoursFact?.label ?? null),
-    hoursPerDay: field(rate?.hours_per_day ?? 8, rate ? "module-02" : "user", rate ? "Productivity table" : null),
+    hoursPerDay: field(
+      hours.hours ?? rate?.hours_per_day ?? 8,
+      hours.hours != null ? "module-01" : rate ? "module-02" : "user",
+      hours.hours != null ? hoursFact?.label ?? null : rate ? "Productivity table" : null,
+    ),
     workingHours: field(hours.label ?? "", hours.label ? "module-01" : "user", hoursFact?.label ?? null),
     saturdays: field(hours.saturdays ?? false, hours.saturdays != null ? "module-01" : "user", hoursFact?.label ?? null),
     sundays: field(false, "user", null),
@@ -102,4 +109,19 @@ export function seedSetup(input: {
     teams: field(teams, teams != null ? "module-02" : "user", teams != null ? "Productivity table" : null),
     plant: field(plant, plant ? "module-02" : "user", plant ? "Productivity table" : null),
   };
+}
+
+export function normalizeSetup(setup: ProgrammeSetup): ProgrammeSetup {
+  return {
+    ...setup,
+    accessDate: setup.accessDate ?? field("", "user", null),
+  };
+}
+
+/** Site work cannot start before possession when the access date is later than the starting date. */
+export function siteStartDate(setup: ProgrammeSetup): string | null {
+  const start = setup.commencementDate?.value || "";
+  const access = setup.accessDate?.value || "";
+  if (start && access) return start > access ? start : access;
+  return access || start || null;
 }

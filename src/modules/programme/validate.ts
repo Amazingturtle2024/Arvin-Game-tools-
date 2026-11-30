@@ -1,5 +1,6 @@
 import { parseIsoDate } from "./calendar";
 import { hasCycle } from "./cpm";
+import { siteStartDate } from "./seed";
 import type { ConstructionProgramme, ProgrammeWarning } from "./types";
 
 export function validateProgramme(programme: ConstructionProgramme): ProgrammeWarning[] {
@@ -63,8 +64,18 @@ export function validateProgramme(programme: ConstructionProgramme): ProgrammeWa
       warnings.push(note("early", "Finishes well before the contract date", `Planned finish ${programme.plannedCompletion} is ${gap} calendar days before ${programme.setup.completionDate.value}. Confirm remaining scope is on the programme.`, finish?.id ?? null));
     }
   }
-  if (!programme.setup.commencementDate.value) {
+  if (!programme.setup.commencementDate.value && !siteStartDate(programme.setup)) {
     warnings.push(warn("no-start-date", "Commencement date not entered", "Working-day dates cannot be calculated without a start date from the contract or the planner.", null));
+  }
+  const access = parseIsoDate(programme.setup.accessDate?.value);
+  const siteDay = parseIsoDate(start?.plannedStart);
+  if (access && siteDay && siteDay < access) {
+    warnings.push(warn(
+      "before-access",
+      "Starts before possession",
+      `Start on site is ${start?.plannedStart} but the access date is ${programme.setup.accessDate.value}. Site work cannot start before possession.`,
+      start?.id ?? null,
+    ));
   }
 
   return warnings;

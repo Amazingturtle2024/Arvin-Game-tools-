@@ -102,8 +102,8 @@ export function ProgrammeView({ projectId }: { projectId: string }) {
           </p>
           <h2 className="font-serif text-3xl">{programme.setup.projectName.value || "Construction programme"}</h2>
           <p className="mt-1 text-sm text-ink/70">
-            Planned completion {programme.plannedCompletion || "—"}
-            {programme.contractCompletion ? ` · Contract ${programme.contractCompletion}` : ""}
+            Planned completion {displayLongDate(programme.plannedCompletion)}
+            {programme.contractCompletion ? ` · Contract ${displayLongDate(programme.contractCompletion)}` : ""}
             {` · ${programme.criticalPath.length} critical activities`}
           </p>
         </div>
@@ -217,7 +217,8 @@ function SetupForm({ setup, onChange, onApply }: { setup: ProgrammeSetup; onChan
         <Field label="Contract number" origin={setup.contractNumber}><input value={setup.contractNumber.value} onChange={(e) => set("contractNumber", e.target.value)} className="field" /></Field>
         <Field label="Contract type" origin={setup.contractType}><input value={setup.contractType.value} onChange={(e) => set("contractType", e.target.value)} className="field" /></Field>
         <Field label="Contract duration" origin={setup.contractDuration}><input value={setup.contractDuration.value} onChange={(e) => set("contractDuration", e.target.value)} className="field" /></Field>
-        <Field label="Commencement date" origin={setup.commencementDate}><input type="date" value={setup.commencementDate.value} onChange={(e) => set("commencementDate", e.target.value)} className="field" /></Field>
+        <Field label="Starting / commencement date" origin={setup.commencementDate}><input type="date" value={setup.commencementDate.value} onChange={(e) => set("commencementDate", e.target.value)} className="field" /></Field>
+        <Field label="Access / possession date" origin={setup.accessDate}><input type="date" value={setup.accessDate?.value ?? ""} onChange={(e) => set("accessDate", e.target.value)} className="field" /></Field>
         <Field label="Contract completion date" origin={setup.completionDate}><input type="date" value={setup.completionDate.value} onChange={(e) => set("completionDate", e.target.value)} className="field" /></Field>
       </fieldset>
       <fieldset className="space-y-3">
@@ -297,12 +298,12 @@ function ScheduleTable({
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm text-ink/70">Every cell is editable. Change predecessor, relationship (FS/SS/FF/SF) and lag at any time — the sequence recalculates as soon as you edit a link. Recalculate after quantity, rate or team changes. Approved rows are not rewritten by a rebuild.</p>
+      <p className="text-sm text-ink/70">Every cell is editable. Change predecessor, successor, relationship (FS/SS/FF/SF) and lag at any time — the sequence recalculates as soon as you edit a link. Recalculate after quantity, rate or team changes. Approved rows are not rewritten by a rebuild.</p>
       <div className="min-w-0 max-w-full overflow-x-auto">
         <table className="w-full min-w-[1500px] text-left text-xs">
           <thead className="text-[10px] uppercase tracking-wider text-ink/60">
             <tr>
-              {["WBS", "ID", "Activity", "BOQ", "Drawing", "Qty", "Unit", "Rate/d", "Teams", "Days", "Override", "Sequence (pred / type / lag)", "Start", "Finish", "Owner", "Status", "%", "Tag"].map((h) => (
+              {["WBS", "ID", "Activity", "BOQ", "Drawing", "Qty", "Unit", "Rate/d", "Teams", "Days", "Override", "Sequence (pred / succ / type / lag)", "Start", "Finish", "Owner", "Status", "%", "Tag"].map((h) => (
                 <th key={h} className="py-1 pr-2 font-medium">{h}</th>
               ))}
             </tr>
@@ -329,7 +330,7 @@ function ScheduleTable({
                     onChange={(e) => patch(a.id, { durationManual: e.target.value !== "", durationWorkingDays: e.target.value === "" ? a.durationWorkingDays : Number(e.target.value) })}
                   />
                 </td>
-                <td className="py-1 pr-2 min-w-[280px]">
+                <td className="py-1 pr-2 min-w-[360px]">
                   {a.kind === "summary" ? <span className="text-ink/40">—</span> : (
                     <LinksEditor
                       compact
@@ -398,4 +399,11 @@ function CpmTable({ activities }: { activities: ProgrammeActivity[] }) {
 
 function fmt(n: number | null) {
   return n == null ? "—" : String(n);
+}
+
+function displayLongDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
 }

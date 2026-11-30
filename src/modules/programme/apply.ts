@@ -1,21 +1,29 @@
 import { dateFromWorkingIndex, formatIsoDate, parseIsoDate, workingDayIndex } from "./calendar";
 import { hasCycle, runCpm } from "./cpm";
 import { calculateWorkingDays, setupHours, setupWeather } from "./duration";
+import { normalizeSetup, siteStartDate } from "./seed";
 import { validateProgramme } from "./validate";
 import type { ConstructionProgramme, ProgrammeActivity } from "./types";
 import { leafDescendants } from "./wbs";
 
 export function applySchedule(programme: ConstructionProgramme): ConstructionProgramme {
-  const start = parseIsoDate(programme.setup.commencementDate.value);
+  const setup = normalizeSetup(programme.setup);
+  programme = { ...programme, setup };
+  const start = parseIsoDate(setup.commencementDate.value) ?? parseIsoDate(siteStartDate(setup));
   const prepared = programme.activities.map((activity) => prepareDuration(activity, programme));
   const constrained = prepared.map((activity) => {
-    if (!activity.startConstraint || !start) return activity;
-    const day = parseIsoDate(activity.startConstraint);
-    if (!day) return activity;
-    return { ...activity, es: workingDayIndex(start, day, programme.setup) };
+    let row = activity;
+    if (row.activityKey === "milestone-start" && row.origin !== "user") {
+      const site = siteStartDate(setup);
+      if (site) row = { ...row, startConstraint: site };
+    }
+    if (!row.startConstraint || !start) return row;
+    const day = parseIsoDate(row.startConstraint);
+    if (!day) return row;
+    return { ...row, es: workingDayIndex(start, day, setup) };
   });
   const timed = hasCycle(constrained) ? constrained.map(clearCpm) : runCpm(constrained);
-  const dated = timed.map((activity) => assignDates(activity, start, programme));
+  const dated = timed.map((activity) => assignDates(activity, start, { ...programme, setup }));
   const withSummaries = rollupSummaries(dated);
   const plannedCompletion = completionOf(withSummaries);
   const next: ConstructionProgramme = {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { applySchedule, diffProgrammes, generateProgramme } from "@/modules/programme";
+import { normalizeSetup } from "@/modules/programme/seed";
 import { nextSaveMeta } from "@/modules/programme/revision";
 import type { ConstructionProgramme, ProgrammeRevisionSummary } from "@/modules/programme/types";
 import { sql } from "./db";
@@ -20,7 +21,9 @@ export async function latestProgramme(projectId: string): Promise<ConstructionPr
     "select id, project_id, revision, status, programme, created_at::text from programmes where project_id = $1 order by revision desc limit 1",
     [projectId],
   );
-  return rows[0]?.programme ?? null;
+  const programme = rows[0]?.programme;
+  if (!programme) return null;
+  return { ...programme, setup: normalizeSetup(programme.setup) };
 }
 
 export async function listProgrammeRevisions(projectId: string): Promise<ProgrammeRevisionSummary[]> {

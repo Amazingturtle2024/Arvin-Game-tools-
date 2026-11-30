@@ -8,7 +8,7 @@ import type { ProductionRate } from "@/modules/drawing-planning/types";
 import { applySchedule } from "./apply";
 import { addWorkingDays, parseEnglishDate, parseIsoDate } from "./calendar";
 import { runCpm } from "./cpm";
-import { addLink, removeLink, updateLink } from "./links";
+import { addLink, removeLink, replaceSuccessor, successorsOf, updateLink } from "./links";
 import { calculateWorkingDays } from "./duration";
 import { generateProgramme } from "./generate";
 import { nextSaveMeta } from "./revision";
@@ -103,6 +103,15 @@ describe("critical path", () => {
     expect(loop.find((r) => r.id === "A")?.predecessors).toEqual([]);
     const cleared = removeLink(ss, "B", "A");
     expect(cleared.find((r) => r.id === "B")?.predecessors).toEqual([]);
+    const withSucc = addLink(start, "C", "A", "FS", 0);
+    const fromA = successorsOf(withSucc.find((r) => r.id === "A")!, withSucc);
+    expect(fromA.map((s) => s.activity.id)).toEqual(["C"]);
+    expect(fromA[0].type).toBe("FS");
+    const swapped = replaceSuccessor(withSucc, "A", "C", "B");
+    expect(successorsOf(swapped.find((r) => r.id === "A")!, swapped).map((s) => s.activity.id)).toEqual(["B"]);
+    expect(swapped.find((r) => r.id === "C")?.predecessors).toEqual([]);
+    const loopSucc = replaceSuccessor(swapped, "A", "B", "A");
+    expect(successorsOf(loopSucc.find((r) => r.id === "A")!, loopSucc).map((s) => s.activity.id)).toEqual(["B"]);
   });
 
   it("recalculates dates when the planner changes a link", () => {
@@ -159,11 +168,16 @@ describe("module 3 programme from modules 1 and 2", () => {
     });
     expect(programme.setup.client.value).toMatch(/Bristol City Council/);
     expect(programme.setup.commencementDate.value).toBe("2026-04-06");
+    expect(programme.setup.accessDate.value).toBe("2026-04-13");
+    expect(programme.setup.hoursPerDay.value).toBe(10);
     expect(programme.setup.contractType.value).toMatch(/NEC4/);
     expect(programme.activities.some((a) => /plaster|paint|commission/i.test(a.name))).toBe(false);
     expect(programme.activities.some((a) => /Site establishment/i.test(a.name))).toBe(true);
+    const startOnSite = programme.activities.find((a) => a.activityKey === "milestone-start");
+    expect(startOnSite?.plannedStart).toBe("2026-04-13");
     const pads = programme.activities.find((a) => a.name.includes("Excavation — foundation pads"));
-    expect(pads?.durationWorkingDays).toBeCloseTo(147 / 100, 2);
+    expect(pads?.plannedStart).toBe("2026-04-13");
+    expect(pads?.durationWorkingDays).toBeCloseTo(147 / (100 * (10 / 8)), 2);
     expect(pads?.origin).toBe("recommendation");
     const parentOf = (id: string | null) => programme.activities.find((a) => a.id === id);
     expect(parentOf(pads?.parentId ?? null)?.name).toBe("Earthworks");

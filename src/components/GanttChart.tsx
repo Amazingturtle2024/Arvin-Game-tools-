@@ -2,7 +2,8 @@
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { LinksEditor } from "./LinksEditor";
-import { addLink, linkTypeFromAnchors } from "@/modules/programme/links";
+import { addLink, linkTypeFromAnchors, successorsOf } from "@/modules/programme/links";
+import { siteStartDate } from "@/modules/programme/seed";
 import type { ConstructionProgramme, LinkType, ProgrammeActivity } from "@/modules/programme/types";
 import { ancestorCollapsed, depthOf } from "@/modules/programme/wbs";
 
@@ -12,7 +13,7 @@ type Anchor = "start" | "finish";
 const PX: Record<Scale, number> = { day: 22, week: 10, month: 4 };
 const ROW = 28;
 const HEAD = 40;
-const TABLE_W = 620;
+const TABLE_W = 700;
 const CRITICAL = "#c0504d";
 const TASK = "#4f81bd";
 const SUMMARY = "#1f1f1f";
@@ -156,7 +157,7 @@ export function GanttChart({
           </button>
         ))}
         <p className="self-center text-xs text-ink/60">
-          Drag a handle onto another bar to link them. Click a link or a bar to change type, lag or remove it.
+          Drag a handle onto another bar to link a successor. Or pick a successor in the sequence panel. Click a link to change type, lag or remove it.
         </p>
       </div>
       <p className="min-h-5 text-sm text-moss">{hint || "\u00a0"}</p>
@@ -167,12 +168,13 @@ export function GanttChart({
               <p className="font-medium">{outline.get(selected.id) ?? selected.activityId} {selected.name}</p>
               <p className="citation">{selected.plannedStart || "—"} → {selected.plannedFinish || "—"} · {formatDuration(selected)}</p>
             </div>
-            <p className="mb-2 font-mono text-[11px] uppercase tracking-widest text-brass">Sequence — predecessors (FS / SS / FF / SF)</p>
+            <p className="mb-2 font-mono text-[11px] uppercase tracking-widest text-brass">Sequence — predecessors and successors (FS / SS / FF / SF)</p>
             <LinksEditor
               activity={selected}
               activities={programme.activities}
               onChange={commit}
               highlightPredecessorId={selectedLink?.successorId === selected.id ? selectedLink.predecessorId : null}
+              highlightSuccessorId={selectedLink?.predecessorId === selected.id ? selectedLink.successorId : null}
             />
             {selected.startConstraint ? (
               <button
@@ -185,14 +187,14 @@ export function GanttChart({
             ) : null}
           </>
         ) : (
-          <p className="text-sm text-ink/60">Select a task to change its predecessors, relationship type and lag at any time.</p>
+          <p className="text-sm text-ink/60">Select a task to change predecessors, successors, relationship type and lag at any time.</p>
         )}
       </div>
       <div className="border border-rule bg-white text-ink">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule bg-sheet px-3 py-2 text-[11px]">
           <p className="font-serif text-sm">{programme.setup.projectName.value || "Construction programme"}</p>
           <p className="font-mono uppercase tracking-wider text-ink/60">
-            Duration {workingSpan(programme)} days · Start {programme.setup.commencementDate.value || "—"} · Finish {programme.plannedCompletion || "—"}
+            Duration {workingSpan(programme)} days · Start {displayDate(siteStartDate(programme.setup) || programme.setup.commencementDate.value)} · Finish {displayDate(programme.plannedCompletion)}{programme.contractCompletion ? ` · Contract ${displayDate(programme.contractCompletion)}` : ""}
           </p>
         </div>
         <div className="max-w-full overflow-auto">
@@ -205,11 +207,12 @@ export function GanttChart({
                   <col style={{ width: 52 }} />
                   <col style={{ width: 72 }} />
                   <col style={{ width: 72 }} />
-                  <col style={{ width: 78 }} />
+                  <col style={{ width: 72 }} />
+                  <col style={{ width: 72 }} />
                 </colgroup>
                 <thead>
                   <tr className="bg-neutral-100 font-mono text-[10px] uppercase tracking-wider text-ink/70" style={{ height: HEAD }}>
-                    {["ID", "Task Name", "Dur", "Start", "Finish", "Preds"].map((h) => (
+                    {["ID", "Task Name", "Dur", "Start", "Finish", "Preds", "Succ"].map((h) => (
                       <th key={h} className="border-b border-r border-neutral-300 px-1.5 align-bottom font-medium">{h}</th>
                     ))}
                   </tr>
@@ -247,8 +250,11 @@ export function GanttChart({
                         <td className="overflow-hidden border-r border-neutral-200 px-1 font-mono whitespace-nowrap">{formatDuration(a)}</td>
                         <td className="overflow-hidden border-r border-neutral-200 px-1 font-mono whitespace-nowrap">{shortDate(a.plannedStart)}</td>
                         <td className="overflow-hidden border-r border-neutral-200 px-1 font-mono whitespace-nowrap">{shortDate(a.plannedFinish)}</td>
-                        <td className="overflow-hidden px-1 font-mono text-[10px] text-ink/70 whitespace-nowrap">
+                        <td className="overflow-hidden border-r border-neutral-200 px-1 font-mono text-[10px] text-ink/70 whitespace-nowrap">
                           {a.kind === "summary" ? "" : predLabel(a, outline, programme.activities)}
+                        </td>
+                        <td className="overflow-hidden px-1 font-mono text-[10px] text-ink/70 whitespace-nowrap">
+                          {a.kind === "summary" ? "" : succLabel(a, outline, programme.activities)}
                         </td>
                       </tr>
                     );
@@ -301,7 +307,11 @@ export function GanttChart({
                 <div className="flex h-5">
                   {Array.from({ length: range.days }, (_, i) => {
                     const d = addDays(range.start, i);
-                    const label = scale === "day" ? String(d.getUTCDate()) : scale === "week" ? (d.getUTCDay() === 1 ? `W${weekNum(d)}` : "") : (d.getUTCDate() === 1 ? String(d.getUTCDate()) : "");
+                    const label = scale === "day"
+                      ? String(d.getUTCDate())
+                      : scale === "week"
+                        ? (d.getUTCDay() === 1 ? `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}` : "")
+                        : (d.getUTCDate() === 1 ? String(d.getUTCDate()) : "");
                     return (
                       <div key={i} className="border-r border-neutral-200 text-center font-mono text-[9px] text-ink/45" style={{ width: px }}>
                         {label}
@@ -480,6 +490,14 @@ function predLabel(activity: ProgrammeActivity, outline: Map<string, number>, al
   }).join(", ");
 }
 
+function succLabel(activity: ProgrammeActivity, outline: Map<string, number>, all: ProgrammeActivity[]) {
+  return successorsOf(activity, all).map((item) => {
+    const id = outline.get(item.activity.id) ?? item.activity.activityId;
+    const lag = item.lagWorkingDays ? `+${item.lagWorkingDays}d` : "";
+    return `${id}${item.type}${lag}`;
+  }).join(", ");
+}
+
 function formatDuration(activity: ProgrammeActivity) {
   if (activity.kind === "milestone") return "0d";
   if (activity.durationWorkingDays == null) return "—";
@@ -492,6 +510,17 @@ function shortDate(iso: string | null) {
   if (!iso) return "—";
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y.slice(2)}`;
+}
+
+function displayDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+function pad(n: number) {
+  return String(n).padStart(2, "0");
 }
 
 function workingSpan(programme: ConstructionProgramme) {
@@ -543,11 +572,6 @@ function addDays(date: Date, n: number) {
 
 function shiftIso(iso: string, days: number) {
   return addDays(parse(iso), days).toISOString().slice(0, 10);
-}
-
-function weekNum(date: Date) {
-  const oneJan = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  return Math.ceil(((date.getTime() - oneJan.getTime()) / 86400000 + oneJan.getUTCDay() + 1) / 7);
 }
 
 function month(date: Date) {

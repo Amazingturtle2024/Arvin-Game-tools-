@@ -24,6 +24,7 @@ export type ProgrammeSetup = {
   contractType: FilledField<string>;
   contractDuration: FilledField<string>;
   commencementDate: FilledField<string>;
+  accessDate: FilledField<string>;
   completionDate: FilledField<string>;
   workingPattern: FilledField<WorkingPattern>;
   hoursPerDay: FilledField<number>;

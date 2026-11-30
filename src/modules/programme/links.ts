@@ -93,6 +93,48 @@ export function replacePredecessor(
   return hasCycle(next) ? activities : next;
 }
 
+export function successorsOf(
+  activity: ProgrammeActivity,
+  activities: ProgrammeActivity[],
+): Array<{ activity: ProgrammeActivity; type: LinkType; lagWorkingDays: number }> {
+  return activities.flatMap((row) => {
+    if (row.kind === "summary" || row.id === activity.id) return [];
+    return row.predecessors
+      .filter((p) => p.predecessorId === activity.id)
+      .map((p) => ({ activity: row, type: p.type, lagWorkingDays: p.lagWorkingDays }));
+  });
+}
+
+export function replaceSuccessor(
+  activities: ProgrammeActivity[],
+  predecessorId: string,
+  oldSuccessorId: string,
+  newSuccessorId: string,
+): ProgrammeActivity[] {
+  if (oldSuccessorId === newSuccessorId) return activities;
+  const oldSucc = activities.find((a) => a.id === oldSuccessorId);
+  const newSucc = activities.find((a) => a.id === newSuccessorId);
+  const existing = oldSucc?.predecessors.find((p) => p.predecessorId === predecessorId);
+  if (!existing || !newSucc || newSucc.kind === "summary") return activities;
+  if (newSucc.predecessors.some((p) => p.predecessorId === predecessorId)) return activities;
+  const next = activities.map((activity) => {
+    if (activity.id === oldSuccessorId) {
+      return markEdited({
+        ...activity,
+        predecessors: activity.predecessors.filter((p) => p.predecessorId !== predecessorId),
+      });
+    }
+    if (activity.id === newSuccessorId) {
+      return markEdited({
+        ...activity,
+        predecessors: [...activity.predecessors, { ...existing, origin: "user" as FieldOrigin }],
+      });
+    }
+    return activity;
+  });
+  return hasCycle(next) ? activities : next;
+}
+
 export function linkTypeFromAnchors(from: "start" | "finish", to: "start" | "finish"): LinkType {
   if (from === "start" && to === "start") return "SS";
   if (from === "finish" && to === "finish") return "FF";

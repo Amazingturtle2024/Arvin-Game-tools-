@@ -1,6 +1,6 @@
 "use client";
 
-import { addLink, removeLink, replacePredecessor, updateLink } from "@/modules/programme/links";
+import { addLink, removeLink, replacePredecessor, replaceSuccessor, successorsOf, updateLink } from "@/modules/programme/links";
 import type { LinkType, ProgrammeActivity } from "@/modules/programme/types";
 
 const TYPES: LinkType[] = ["FS", "SS", "FF", "SF"];
@@ -11,28 +11,107 @@ export function LinksEditor({
   onChange,
   compact = false,
   highlightPredecessorId,
+  highlightSuccessorId,
 }: {
   activity: ProgrammeActivity;
   activities: ProgrammeActivity[];
   onChange: (activities: ProgrammeActivity[]) => void;
   compact?: boolean;
   highlightPredecessorId?: string | null;
+  highlightSuccessorId?: string | null;
 }) {
   const options = activities.filter((a) => a.kind !== "summary" && a.id !== activity.id);
-  const unused = options.filter((a) => !activity.predecessors.some((p) => p.predecessorId === a.id));
+  const unusedPreds = options.filter((a) => !activity.predecessors.some((p) => p.predecessorId === a.id));
+  const successors = successorsOf(activity, activities);
+  const unusedSuccs = options.filter((a) => !successors.some((s) => s.activity.id === a.id));
+
+  if (compact) {
+    return (
+      <div className="space-y-1 text-xs">
+        <PredRows
+          activity={activity}
+          activities={activities}
+          options={options}
+          unused={unusedPreds}
+          compact
+          highlightPredecessorId={highlightPredecessorId}
+          onChange={onChange}
+        />
+        <SuccRows
+          activity={activity}
+          activities={activities}
+          unused={unusedSuccs}
+          successors={successors}
+          options={options}
+          compact
+          highlightSuccessorId={highlightSuccessorId}
+          onChange={onChange}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className={compact ? "space-y-1 text-xs" : "space-y-2 text-sm"}>
-      {activity.predecessors.length === 0 && !compact ? (
-        <p className="text-ink/60">No predecessors. This activity can start at possession unless you link it.</p>
-      ) : null}
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="space-y-2 text-sm">
+        <p className="font-mono text-[11px] uppercase tracking-widest text-brass">Predecessors</p>
+        {activity.predecessors.length === 0 ? (
+          <p className="text-ink/60">No predecessors. This activity can start at possession unless you link it.</p>
+        ) : null}
+        <PredRows
+          activity={activity}
+          activities={activities}
+          options={options}
+          unused={unusedPreds}
+          highlightPredecessorId={highlightPredecessorId}
+          onChange={onChange}
+        />
+      </div>
+      <div className="space-y-2 text-sm">
+        <p className="font-mono text-[11px] uppercase tracking-widest text-brass">Successors</p>
+        {successors.length === 0 ? (
+          <p className="text-ink/60">No successors. Add what this activity drives next, or drag a handle onto a later bar.</p>
+        ) : null}
+        <SuccRows
+          activity={activity}
+          activities={activities}
+          unused={unusedSuccs}
+          successors={successors}
+          options={options}
+          highlightSuccessorId={highlightSuccessorId}
+          onChange={onChange}
+        />
+      </div>
+    </div>
+  );
+}
+
+function PredRows({
+  activity,
+  activities,
+  options,
+  unused,
+  compact = false,
+  highlightPredecessorId,
+  onChange,
+}: {
+  activity: ProgrammeActivity;
+  activities: ProgrammeActivity[];
+  options: ProgrammeActivity[];
+  unused: ProgrammeActivity[];
+  compact?: boolean;
+  highlightPredecessorId?: string | null;
+  onChange: (activities: ProgrammeActivity[]) => void;
+}) {
+  return (
+    <>
       {activity.predecessors.map((link) => {
         const pred = activities.find((a) => a.id === link.predecessorId);
         const highlighted = highlightPredecessorId === link.predecessorId;
         const choices = options.filter((a) => a.id === link.predecessorId || unused.some((u) => u.id === a.id));
         return (
           <div
-            key={link.predecessorId}
+            key={`pred-${link.predecessorId}`}
             className={`flex flex-wrap items-center gap-2 ${compact ? "py-0.5" : "border-b border-rule/70 py-1"} ${highlighted ? "bg-moss/10" : ""}`}
           >
             <select
@@ -45,23 +124,12 @@ export function LinksEditor({
               ))}
               {!pred ? <option value={link.predecessorId}>{link.predecessorId}</option> : null}
             </select>
-            <select
-              className="field w-16"
-              value={link.type}
-              title="FS finish-to-start · SS start-to-start · FF finish-to-finish · SF start-to-finish"
-              onChange={(e) => onChange(updateLink(activities, activity.id, link.predecessorId, { type: e.target.value as LinkType }))}
-            >
-              {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-            <label className="flex items-center gap-1 text-xs">
-              Lag
-              <input
-                className="field w-14"
-                type="number"
-                value={link.lagWorkingDays}
-                onChange={(e) => onChange(updateLink(activities, activity.id, link.predecessorId, { lagWorkingDays: Number(e.target.value) }))}
-              />
-            </label>
+            <TypeLag
+              type={link.type}
+              lag={link.lagWorkingDays}
+              onType={(type) => onChange(updateLink(activities, activity.id, link.predecessorId, { type }))}
+              onLag={(lagWorkingDays) => onChange(updateLink(activities, activity.id, link.predecessorId, { lagWorkingDays }))}
+            />
             <button
               type="button"
               className="text-xs uppercase tracking-wider text-stamp"
@@ -74,7 +142,7 @@ export function LinksEditor({
       })}
       {activity.kind !== "summary" ? (
         <label className={`block ${compact ? "text-[10px]" : "text-xs"}`}>
-          {compact ? "Add" : "Add predecessor"}
+          {compact ? "Add pred" : "Add predecessor"}
           <select
             className="field mt-1"
             value=""
@@ -89,6 +157,114 @@ export function LinksEditor({
           </select>
         </label>
       ) : null}
-    </div>
+    </>
+  );
+}
+
+function SuccRows({
+  activity,
+  activities,
+  unused,
+  successors,
+  options,
+  compact = false,
+  highlightSuccessorId,
+  onChange,
+}: {
+  activity: ProgrammeActivity;
+  activities: ProgrammeActivity[];
+  unused: ProgrammeActivity[];
+  successors: ReturnType<typeof successorsOf>;
+  options: ProgrammeActivity[];
+  compact?: boolean;
+  highlightSuccessorId?: string | null;
+  onChange: (activities: ProgrammeActivity[]) => void;
+}) {
+  return (
+    <>
+      {successors.map((item) => {
+        const choices = options.filter((a) => a.id === item.activity.id || unused.some((u) => u.id === a.id));
+        return (
+          <div
+            key={`succ-${item.activity.id}`}
+            className={`flex flex-wrap items-center gap-2 ${compact ? "py-0.5" : "border-b border-rule/70 py-1"} ${highlightSuccessorId === item.activity.id ? "bg-moss/10" : ""}`}
+          >
+            <select
+              className="field min-w-36"
+              value={item.activity.id}
+              onChange={(e) => onChange(replaceSuccessor(activities, activity.id, item.activity.id, e.target.value))}
+            >
+              {choices.map((a) => (
+                <option key={a.id} value={a.id}>{a.activityId} {a.name}</option>
+              ))}
+            </select>
+            <TypeLag
+              type={item.type}
+              lag={item.lagWorkingDays}
+              onType={(type) => onChange(updateLink(activities, item.activity.id, activity.id, { type }))}
+              onLag={(lagWorkingDays) => onChange(updateLink(activities, item.activity.id, activity.id, { lagWorkingDays }))}
+            />
+            <button
+              type="button"
+              className="text-xs uppercase tracking-wider text-stamp"
+              onClick={() => onChange(removeLink(activities, item.activity.id, activity.id))}
+            >
+              Remove
+            </button>
+          </div>
+        );
+      })}
+      {activity.kind !== "summary" ? (
+        <label className={`block ${compact ? "text-[10px]" : "text-xs"}`}>
+          {compact ? "Add succ" : "Add successor"}
+          <select
+            className="field mt-1"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) onChange(addLink(activities, e.target.value, activity.id, "FS", 0));
+            }}
+          >
+            <option value="">Link to…</option>
+            {unused.map((a) => (
+              <option key={a.id} value={a.id}>{a.activityId} {a.name}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </>
+  );
+}
+
+function TypeLag({
+  type,
+  lag,
+  onType,
+  onLag,
+}: {
+  type: LinkType;
+  lag: number;
+  onType: (type: LinkType) => void;
+  onLag: (lag: number) => void;
+}) {
+  return (
+    <>
+      <select
+        className="field w-16"
+        value={type}
+        title="FS finish-to-start · SS start-to-start · FF finish-to-finish · SF start-to-finish"
+        onChange={(e) => onType(e.target.value as LinkType)}
+      >
+        {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+      </select>
+      <label className="flex items-center gap-1 text-xs">
+        Lag
+        <input
+          className="field w-14"
+          type="number"
+          value={lag}
+          onChange={(e) => onLag(Number(e.target.value))}
+        />
+      </label>
+    </>
   );
 }

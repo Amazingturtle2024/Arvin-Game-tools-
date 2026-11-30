@@ -2,7 +2,7 @@ import type { TenderReviewReport } from "@/modules/document-analysis/types";
 import type { DrawingPlanningReport, ProductionRate } from "@/modules/drawing-planning/types";
 import { applySchedule } from "./apply";
 import { buildActivities } from "./build";
-import { seedSetup } from "./seed";
+import { normalizeSetup, seedSetup } from "./seed";
 import type { ConstructionProgramme, ProgrammeActivity, ProgrammeSetup } from "./types";
 
 export function generateProgramme(input: {
@@ -15,12 +15,13 @@ export function generateProgramme(input: {
   setup?: ProgrammeSetup | null;
   revision: number;
 }): ConstructionProgramme {
-  const setup = input.setup ?? input.previous?.setup ?? seedSetup({
+  const seeded = seedSetup({
     projectName: input.projectName,
     tender: input.tender,
     drawings: input.drawings,
     rates: input.rates,
   });
+  const setup = fillQuotedDates(normalizeSetup(input.setup ?? input.previous?.setup ?? seeded), seeded);
   const generated = buildActivities({
     tender: input.tender,
     drawings: input.drawings,
@@ -49,6 +50,14 @@ export function generateProgramme(input: {
       "Nothing is written to Microsoft Project until you export MSP XML.",
     ],
   });
+}
+
+function fillQuotedDates(setup: ProgrammeSetup, seeded: ProgrammeSetup): ProgrammeSetup {
+  let next = setup;
+  if (!next.accessDate.value && seeded.accessDate.value) next = { ...next, accessDate: seeded.accessDate };
+  if (!next.commencementDate.value && seeded.commencementDate.value) next = { ...next, commencementDate: seeded.commencementDate };
+  if (!next.completionDate.value && seeded.completionDate.value) next = { ...next, completionDate: seeded.completionDate };
+  return next;
 }
 
 function mergeApproved(previous: ProgrammeActivity[], generated: ProgrammeActivity[]): ProgrammeActivity[] {
